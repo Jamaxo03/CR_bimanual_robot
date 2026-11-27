@@ -9,12 +9,12 @@ classdef TaskMinimumAltitude < Task
         feedbackGain = 1           % Proportional gain converting Cartesian error into a velocity reference [1/s].
         maxLinearVelocity = 0.5    % Maximum absolute linear-velocity component [m/s].
         minAltitude = 0
-        delta = 0.05
+        deltaAltitude = 0
         h = 0
     end
 
     methods
-        function obj = TaskMinimumAltitude(robot, armID, taskName, minAltitude)
+        function obj = TaskMinimumAltitude(robot, armID, taskName, minAltitude, deltaAltitude)
             %TASKTOOL Construct a tool task for one side of the bimanual system.
             %
             % Inputs:
@@ -32,6 +32,7 @@ classdef TaskMinimumAltitude < Task
             obj.armID = armID;
             obj.taskName = string(taskName);
             obj.minAltitude = minAltitude;
+            obj.deltaAltitude = deltaAltitude;
         end
 
         function updateReference(obj)
@@ -42,7 +43,7 @@ classdef TaskMinimumAltitude < Task
             % CartesianError returns geometric errors. The feedback gain converts them into velocity references before angular and linear parts are bounded independently.
             
             obj.h = obj.robot.wTe(3,4);
-            obj.xdotbar = Saturate(obj.feedbackGain*(obj.minAltitude + obj.delta - obj.h), obj.maxLinearVelocity);
+            obj.xdotbar = Saturate(obj.feedbackGain*(obj.minAltitude + obj.deltaAltitude - obj.h), obj.maxLinearVelocity);
      
         end
 
@@ -59,13 +60,13 @@ classdef TaskMinimumAltitude < Task
 
             S_te = [eye(3), zeros(3);
                     -skew(obj.robot.eTt(1:3,4)), eye(3)];
-            J_e = S_te \ obj.J;
+            J_e = S_te \ obj.J  ;
             obj.J = J_e(6,:); 
         end
 
         function updateActivation(obj)
             
-            obj.A = DecreasingBellShapedFunction(obj.minAltitude, obj.minAltitude+obj.delta, 0, 1, obj.h);
+            obj.A = DecreasingBellShapedFunction(obj.minAltitude, obj.minAltitude+obj.deltaAltitude, 0, 1, obj.h);
         end
     end
 end

@@ -28,17 +28,17 @@ rightArm = PandaArm(wTbRight, eTt);
 bimanualSystem = BimanualSim(dt, leftArm, rightArm, endTime);
 
 %% Define the object and individual tool goals
-objectPosition = [0.5; 0; 0.01];
+objectPosition = [0.5; 0; 0.59];
 objectOrientation = RPYToRotationMatrix(0, 0, 0);
 
 % TODO: derive distinct left and right tool goals from the object pose and the desired grasp transforms.
 lenght_object = 0.12;
 
-ToolObjectPosition_left = objectPosition - [lenght_object/2; 0; 0];
-ToolObjectPosition_right = objectPosition + [lenght_object/2; 0; 0];
+toolObjectPosition_left = objectPosition - [lenght_object/2; 0; 0];
+toolObjectPosition_right = objectPosition + [lenght_object/2; 0; 0];
 
-leftArm.setGoal(objectPosition, objectOrientation, ToolObjectPosition_left, leftArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
-rightArm.setGoal(objectPosition, objectOrientation, ToolObjectPosition_right, rightArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
+leftArm.setGoal(objectPosition, objectOrientation, toolObjectPosition_left, leftArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
+rightArm.setGoal(objectPosition, objectOrientation, toolObjectPosition_right, rightArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
 
 % The cooperative-motion object goal is stored now for tasks introduced in the following exercise phases.
 wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
@@ -46,18 +46,26 @@ leftArm.setObjectGoal(wTog);
 rightArm.setObjectGoal(wTog);
 
 %% Define named actions as strict-priority task stacks
+% PARAMETERS
 minimumManipulability = 0.06;
 manipulabilityActivationThreshold = 0.07;
 minAltitude = 0.3;
-LeftJointLimit = TaskJointLimit(leftArm, "left", "left joint");
-RightJointLimit = TaskJointLimit(rightArm, "right", "right joint");
-leftMinAltitude = TaskMinimumAltitude(leftArm, "left", "left altitude", minAltitude);
-rightMinAltitude = TaskMinimumAltitude(rightArm, "right", "right altitude", minAltitude);
+deltaAltitude = 0.05;
+
+leftJointLimit = TaskJointLimit(leftArm, "left", "left joint");
+rightJointLimit = TaskJointLimit(rightArm, "right", "right joint");
+leftMinAltitude = TaskMinimumAltitude(leftArm, "left", "left altitude", minAltitude, deltaAltitude);
+rightMinAltitude = TaskMinimumAltitude(rightArm, "right", "right altitude", minAltitude, deltaAltitude);
 leftManipulabilityTask = TaskManipulability(leftArm, "left", "left manipulability", minimumManipulability, manipulabilityActivationThreshold);
 rightManipulabilityTask = TaskManipulability(rightArm, "right", "right manipulability", minimumManipulability, manipulabilityActivationThreshold);
 leftToolTask = TaskTool(leftArm, "left", "left tool");
 rightToolTask = TaskTool(rightArm, "right", "right tool");
-goToObjectTasks = {LeftJointLimit, RightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask};
+
+goToObjectTasks = {leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask};
+
+bimanualRigidConstraint = TaskBimanualRigidConstraint(leftArm, rightArm, "left", "right", "bimanual rigid constraint task");
+
+moveObjectToTasks = {leftJointLimit, rightJointLimit,bimanualRigidConstraint};
 
 actionManager = ActionManager(bimanualSystem);
 actionManager.addAction("go to object", goToObjectTasks);
@@ -66,7 +74,7 @@ actionManager.setCurrentAction("go to object");
 %% Initialize communication and logging
 robotUDP = UDPInterface(realRobot);
 logger = SimulationLogger(bimanualSystem, goToObjectTasks);
-
+do_once = true; 
 %% Run the closed-loop kinematic simulation
 tic
 for step = 1:bimanualSystem.maxSteps
@@ -92,6 +100,17 @@ for step = 1:bimanualSystem.maxSteps
         fprintf('t = %.2f s\n', bimanualSystem.time);
     end
     SlowdownToRealtime(dt);
+
+    if (norm(leftArm.wTt(1:3,4) - toolObjectPosition_left) + norm(rightArm.wTt(1:3,4) - toolObjectPosition_right) < 0.05) && do_once
+        
+        bimanualRigidConstraint.computeTransform();
+        
+        actionManager.addAction("move to goal", moveObjectToTasks);
+        actionManager.setCurrentAction("move to goal");
+        logger = SimulationLogger(bimanualSystem, moveObjectToTasks);
+        do_once = false;
+    end
+
 end
 
 %% Review results and release communication resources

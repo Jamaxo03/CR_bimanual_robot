@@ -9,13 +9,13 @@ classdef TaskJointLimit < Task
         feedbackGain = 1           % Proportional gain converting Cartesian error into a velocity reference [1/s].
         maxAngularVelocity = 0.3   % Maximum absolute angular-velocity component [rad/s].
         maxLinearVelocity = 0.3    % Maximum absolute linear-velocity component [m/s].
-        JointLimit = [-10, 10;
-                      -10, 10;
-                      -10, 10;
-                      -20, -4 ;
-                      -10, 10;
-                       -1 , 20;
-                      -10, 10;]*pi/180
+        JointLimit = [-166, 166;
+                      -101, 101;
+                      -166, 166;
+                      -176, -4 ;
+                      -166, 166;
+                       -1 , 215;
+                      -166, 166;]*pi/180
         delta = 10*pi/180
         maxVelocity = [150; 150; 150; 150; 180; 180; 180]*pi/180 
     end
@@ -48,7 +48,6 @@ classdef TaskJointLimit < Task
             % CartesianError returns geometric errors. The feedback gain converts them into velocity references before angular and linear parts are bounded independently.
             obj.xdotbar = zeros(7,1);
             for i = 1:length(obj.robot.q) 
-
                 obj.xdotbar(i) = Saturate(obj.feedbackGain * ((obj.JointLimit(i,1)+obj.JointLimit(i,2))/2 - obj.robot.q(i)), obj.maxVelocity(i)); 
             end
 
