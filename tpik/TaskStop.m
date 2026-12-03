@@ -1,22 +1,20 @@
-classdef TaskBimanualRigidConstraint < Task
+classdef TaskStop < Task
     %TASKTOOL Six-dimensional Cartesian pose task for one Panda tool.
     %
     % The task is bound to one PandaArm when it is constructed. The arm identifier is retained only to embed the local [6x7] Jacobian in the correct half of the bimanual [6x14] Jacobian.
 
     properties
-        leftArm                     % PandaArm whose tool pose and Jacobian define this task.
+        leftArm                     
         rightArm 
-        armIDleft = ""                % "left" or "right"; selects the Jacobian columns in the bimanual control vector.
-        armIDright= "" 
+        armIDleft = ""                
+        armIDright= ""                 
         feedbackGain = 1           % Proportional gain converting Cartesian error into a velocity reference [1/s].
         maxAngularVelocity = 0.3   % Maximum absolute angular-velocity component [rad/s].
         maxLinearVelocity = 0.3    % Maximum absolute linear-velocity component [m/s].
-        left_tTo = eye(4)
-        right_tTo = eye(4)
     end
 
     methods
-        function obj = TaskTool(leftArm,rightArm, armIDleft, armIDright, taskName)
+        function obj = TaskStop(leftArm,rightArm, armIDleft, armIDright, taskName)
             %TASKTOOL Construct a tool task for one side of the bimanual system.
             %
             % Inputs:
@@ -39,43 +37,21 @@ classdef TaskBimanualRigidConstraint < Task
             obj.taskName = string(taskName);
         end
 
-        function computeTransform(obj)
-            obj.left_tTo = obj.leftArm.wTt \ obj.leftArm.wTo; 
-            obj.right_tTo = obj.rightArm.wTt \ obj.rightArm.wTo;
-        end
-
         function updateReference(obj)
-            %UPDATEREFERENCE Compute a bounded Cartesian feedback velocity.
-            %
-            % Output:
-            %   None. Updates obj.xdotbar in [angular; linear] order, expressed in the world frame.
-            % CartesianError returns geometric errors. The feedback gain converts them into velocity references before angular and linear parts are bounded independently.
-            
-      
-            obj.xdotbar = zeros(6,1);
+
+            obj.xdotbar = zeros(14,1);
+
         end
 
         function updateJacobian(obj)
-            %UPDATEJACOBIAN Embed the selected arm Jacobian in the fourteen-dimensional control space.
-            %
-            % Output:
-            %   None. Updates obj.J with columns ordered as [left arm; right arm].
 
-            left_S_to = [eye(3)                     , zeros(3);
-                         -skew(obj.left_tTo(1:3,4)), eye(3)];
-            right_S_to = [eye(3)                     , zeros(3);
-                          -skew(obj.right_tTo(1:3,4)), eye(3)];
-            left_J_o = left_S_to * obj.J;
-            right_J_o = right_S_to * obj.J;
+            obj.J = eye(14);
 
-            obj.J(6,1:6) = left_J_o; 
-            obj.J(6,7:12) = right_J_o;
-            
         end
 
         function updateActivation(obj)
             %UPDATEACTIVATION Keep all six Cartesian components fully active.
-            obj.A = eye(6);
+            obj.A = eye(14);
         end
     end
 end
