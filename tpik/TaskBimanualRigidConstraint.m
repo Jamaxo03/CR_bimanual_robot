@@ -37,6 +37,7 @@ classdef TaskBimanualRigidConstraint < Task
             obj.armIDleft = armIDleft;
             obj.armIDright= armIDright;
             obj.taskName = string(taskName);
+            obj.isBinary = true;
         end
 
         function computeTransform(obj)

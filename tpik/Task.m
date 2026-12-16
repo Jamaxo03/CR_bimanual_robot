@@ -11,6 +11,7 @@ classdef Task < handle
         lambda = 1e-4      % Maximum singular-value-oriented damping.
         threshold = 0.01   % Singular-value threshold below which damping is introduced.
         gain = 10          % Weight protecting directions constrained by higher-priority tasks.
+        isBinary = false
     end
 
     methods

@@ -6,9 +6,13 @@ classdef ActionManager < handle
     properties (Access = private)
         actions                              % Dictionary: action name -> prioritized task stack.
         currentActionName (1,1) string = "" % Name of the active action.
+        previousActionName (1,1) string = ""
         dof                                  % Total number of controlled joints in both arms.
         satMin                               % [dof x 1] original lower joint-velocity limits.
         satMax                               % [dof x 1] original upper joint-velocity limits.
+        unifiedList = {}
+        tTransition = 0
+        switchTime = 0
     end
 
     properties (Constant, Access = private)
@@ -58,7 +62,7 @@ classdef ActionManager < handle
             obj.actions(actionName) = {taskStack};
         end
 
-        function q_dot = computeICAT(obj)
+        function q_dot = computeICAT(obj, t)
             %COMPUTEICAT Compute the joint-velocity references for the active action.
             %
             % Output:
@@ -66,12 +70,33 @@ classdef ActionManager < handle
             if obj.currentActionName == ""
                 error('ActionManager:NoActiveAction', 'Select an action before calling computeICAT.');
             end
-            tasks = obj.actions{obj.currentActionName};
 
-            for i = 1:length(tasks)
+            tasks = obj.unifiedList;
+            N = numel(tasks);
+            tau = t - obj.switchTime;
+
+            inCurr = ismember(1:N, obj.indicesInUnified(obj.actions{obj.currentActionName}));
+            inPrev = ismember(1:N, obj.indicesInUnified(obj.actions{obj.previousActionName}));
+
+            for i = 1:N
                 tasks{i}.updateReference();
                 tasks{i}.updateJacobian();
+
                 tasks{i}.updateActivation();
+
+                if inCurr(i) && inPrev(i)
+                    ap = 1;
+                elseif tasks{i}.isBinary         
+                    ap = double(inCurr(i));
+                elseif inCurr(i)
+                    ap = IncreasingBellShapedFunction(0, obj.tTransition, 0, 1, tau);
+                elseif inPrev(i)
+                    ap = DecreasingBellShapedFunction(0, obj.tTransition, 0, 1, tau);
+                else
+                    ap = 0;
+                end
+
+                tasks{i}.A = ap * tasks{i}.A;
             end
 
             % Each priority receives only the velocity range left available by the tasks above it. A single scaling factor is applied to every new increment, preserving its direction while enforcing all joint limits.
@@ -88,7 +113,7 @@ classdef ActionManager < handle
             [~, q_dot] = iCAT_task(eye(obj.dof), eye(obj.dof), Qp, q_dot, zeros(obj.dof,1), obj.residualLambda, obj.residualThreshold, obj.residualGain, satMinRemaining, satMaxRemaining, obj.satMin, obj.satMax, K);
         end
 
-        function setCurrentAction(obj, actionName)
+        function setCurrentAction(obj, actionName, t)
             %SETCURRENTACTION Select a previously registered action by name.
             actionName = string(actionName);
             if ~isscalar(actionName) || ismissing(actionName) || strlength(strtrim(actionName)) == 0
@@ -98,7 +123,32 @@ classdef ActionManager < handle
             if ~isKey(obj.actions, actionName)
                 error('ActionManager:UnknownAction', 'No action named "%s" has been registered.', actionName);
             end
+            
+            if actionName == obj.currentActionName
+                return
+            end
+            if obj.currentActionName == ""
+                obj.previousActionName = actionName;
+            else 
+                obj.previousActionName = obj.currentActionName;
+            end
+
             obj.currentActionName = actionName;
+            obj.switchTime = t;
+
         end
+
+        function setUnifiedList(obj, taskStack, tTransition)
+            obj.unifiedList = taskStack;
+            obj.tTransition = tTransition;
+        end 
+
+        function idx = indicesInUnified(obj, taskStack)
+            idx = zeros(1, numel(taskStack));
+            for k = 1:numel(taskStack)
+                idx(k) = find(cellfun(@(u) u == taskStack{k}, obj.unifiedList));
+            end
+        end
+
     end
 end

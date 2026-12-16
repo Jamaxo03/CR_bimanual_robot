@@ -11,7 +11,7 @@ addpath('./tpik');
 
 %% Configure the simulation
 dt = 0.005;
-endTime = 20;
+endTime = 15;
 realRobot = false;
 
 % Each PandaArm loads the common mechanical model from panda.mat. The two instances differ only through their fixed world-to-base transforms.
@@ -47,8 +47,8 @@ rightArm.setObjectGoal(wTog);
 
 %% Define named actions as strict-priority task stacks
 % PARAMETERS
-minimumManipulability = 0.06;
-manipulabilityActivationThreshold = 0.07;
+minimumManipulability = 0.02;
+manipulabilityActivationThreshold = 0.05;
 minAltitude = 0.15;
 deltaAltitude = 0.03;
 
@@ -70,13 +70,20 @@ moveObjectToTasks = {bimanualRigidConstraint, leftJointLimit, rightJointLimit,le
 
 stopTasks = {leftMinAltitude, rightMinAltitude, robotStopTask};
 
+unifiedList = {bimanualRigidConstraint, leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask, robotStopTask};
+
 actionManager = ActionManager(bimanualSystem);
+actionManager.setUnifiedList(unifiedList, 2);
 actionManager.addAction("go to object", goToObjectTasks);
-actionManager.setCurrentAction("go to object");
+actionManager.addAction("move to goal", moveObjectToTasks);
+actionManager.addAction("stop robot", stopTasks);
+actionManager.setCurrentAction("go to object", bimanualSystem.time);
 
 %% Initialize communication and logging
 robotUDP = UDPInterface(realRobot);
-logger = SimulationLogger(bimanualSystem, goToObjectTasks);
+logger = SimulationLogger(bimanualSystem, unifiedList);
+posTol = 0.005;  
+rotTol = 0.02;
 flag_toGoal= true; 
 flag_Stop= true; 
 %% Run the closed-loop kinematic simulation
@@ -91,7 +98,7 @@ for step = 1:bimanualSystem.maxSteps
     end
 
     % Update the active tasks and solve their strict-priority hierarchy.
-    q_dot = actionManager.computeICAT();
+    q_dot = actionManager.computeICAT(bimanualSystem.time);
 
     % Integrate both arms and refresh their transforms and Jacobians.
     bimanualSystem.step(q_dot);
@@ -105,38 +112,41 @@ for step = 1:bimanualSystem.maxSteps
     end
     SlowdownToRealtime(dt);
 
-    if (norm(leftArm.wTt(1:3,4) - toolGoalObjectPosition_left) + norm(rightArm.wTt(1:3,4) - toolGoalObjectPosition_right) < 0.05) && flag_toGoal
+    if flag_toGoal
         
-        bimanualRigidConstraint.computeTransform();
+        [angL, linL] = CartesianError(leftArm.wTg, leftArm.wTt);
+        [angR, linR] = CartesianError(rightArm.wTg, rightArm.wTt);
 
-        left_tTo = leftArm.wTt \ leftArm.wTo; 
-        right_tTo = rightArm.wTt \ rightArm.wTo;
-        left_wTtg = wTog / left_tTo;
-        right_wTtg = wTog / right_tTo;
-        leftArm.setGoal(leftArm.wTt(1:3,4), leftArm.wTt(1:3,1:3), left_wTtg(1:3,4), left_wTtg(1:3,1:3));
-        rightArm.setGoal(rightArm.wTt(1:3,4), rightArm.wTt(1:3,1:3), right_wTtg(1:3,4), right_wTtg(1:3,1:3));
+        if norm(linL) < posTol && norm(linR) < posTol && norm(angL) < rotTol && norm(angR) < rotTol
+            bimanualRigidConstraint.computeTransform();
+            left_tTo  = bimanualRigidConstraint.left_tTo;
+            right_tTo = bimanualRigidConstraint.right_tTo;
+            left_wTtg  = wTog / left_tTo;
+            right_wTtg = wTog / right_tTo;
+            leftArm.setGoal(objectPosition, objectOrientation, left_wTtg(1:3,4), left_wTtg(1:3,1:3));
+            rightArm.setGoal(objectPosition, objectOrientation, right_wTtg(1:3,4), right_wTtg(1:3,1:3));
+
+            actionManager.setCurrentAction("move to goal", bimanualSystem.time);
+            fprintf('presa: t = %.2f s\n', bimanualSystem.time);
+            flag_toGoal = false;
+        end
+    else
         
-        actionManager.addAction("move to goal", moveObjectToTasks);
-        actionManager.setCurrentAction("move to goal");
-        logger = SimulationLogger(bimanualSystem, moveObjectToTasks);
-        flag_toGoal = false;
-    end
+        leftArm.wTo  = leftArm.wTt  * left_tTo;
+        rightArm.wTo = rightArm.wTt * right_tTo;
+        [angO, linO] = CartesianError(wTog, leftArm.wTo);
 
-    if flag_toGoal == false
-        leftArm.wTo = leftArm.wTt * left_tTo;
-    end
-
-    if (norm(leftArm.wTo(1:3,4) - wTog(1:3,4)) < 0.05) && flag_Stop
-
-        actionManager.addAction("stop robot", stopTasks);
-        actionManager.setCurrentAction("stop robot");
-        logger = SimulationLogger(bimanualSystem, stopTasks);
+        if flag_Stop && norm(linO) < posTol && norm(angO) < rotTol
+        actionManager.setCurrentAction("stop robot", bimanualSystem.time);
+        fprintf('stop: t = %.2f s\n', bimanualSystem.time);
         flag_Stop = false;
+        end
     end
+
 end
 
 %% Review results and release communication resources
-A = leftArm.wTt * left_tTo;
+A = leftArm.wTo;
 fprintf('x = %.2f s\n', A(1,4));
 fprintf('y = %.2f s\n', A(2,4));
 fprintf('z = %.2f s\n', A(3,4));
