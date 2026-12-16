@@ -60,11 +60,13 @@ classdef TaskBimanualRigidConstraint < Task
             %
             % Output:
             %   None. Updates obj.J with columns ordered as [left arm; right arm].
+            left_w_r_to = obj.leftArm.wTt(1:3,1:3) * obj.left_tTo(1:3,4);
+            right_w_r_to = obj.rightArm.wTt(1:3,1:3) * obj.right_tTo(1:3,4);
 
             left_S_to = [eye(3)                     , zeros(3);
-                         -skew(obj.left_tTo(1:3,4)) , eye(3)];
+                         -skew(left_w_r_to) , eye(3)];
             right_S_to = [eye(3)                     , zeros(3);
-                          -skew(obj.right_tTo(1:3,4)), eye(3)];
+                          -skew(right_w_r_to), eye(3)];
             left_J_o = left_S_to * obj.leftArm.wJt;
             right_J_o = right_S_to * obj.rightArm.wJt;
 

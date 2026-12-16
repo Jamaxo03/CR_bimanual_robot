@@ -49,8 +49,8 @@ rightArm.setObjectGoal(wTog);
 % PARAMETERS
 minimumManipulability = 0.06;
 manipulabilityActivationThreshold = 0.07;
-minAltitude = 0.3;
-deltaAltitude = 0.05;
+minAltitude = 0.15;
+deltaAltitude = 0.03;
 
 leftJointLimit = TaskJointLimit(leftArm, "left", "left joint");
 rightJointLimit = TaskJointLimit(rightArm, "right", "right joint");
@@ -60,14 +60,13 @@ leftManipulabilityTask = TaskManipulability(leftArm, "left", "left manipulabilit
 rightManipulabilityTask = TaskManipulability(rightArm, "right", "right manipulability", minimumManipulability, manipulabilityActivationThreshold);
 leftToolTask = TaskTool(leftArm, "left", "left tool");
 rightToolTask = TaskTool(rightArm, "right", "right tool");
-
 robotStopTask = TaskStop(leftArm, rightArm, "left", "right", "robot stop task");
 
 goToObjectTasks = {leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask};
 
 bimanualRigidConstraint = TaskBimanualRigidConstraint(leftArm, rightArm, "left", "right", "bimanual rigid constraint task");
 
-moveObjectToTasks = {leftJointLimit, rightJointLimit, bimanualRigidConstraint, leftToolTask, rightToolTask};
+moveObjectToTasks = {bimanualRigidConstraint, leftJointLimit, rightJointLimit,leftMinAltitude, rightMinAltitude,leftManipulabilityTask, rightManipulabilityTask,leftToolTask, rightToolTask};
 
 stopTasks = {leftMinAltitude, rightMinAltitude, robotStopTask};
 

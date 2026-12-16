@@ -58,8 +58,10 @@ classdef TaskMinimumAltitude < Task
                 obj.J = [zeros(6,7) obj.robot.wJt];
             end
 
+            w_r_et = obj.robot.wTe(1:3,1:3) * obj.robot.eTt(1:3,4);
+
             S_te = [eye(3), zeros(3);
-                    -skew(obj.robot.eTt(1:3,4)), eye(3)];
+                    -skew(w_r_et), eye(3)];
             J_e = S_te \ obj.J  ;
             obj.J = J_e(6,:); 
         end
