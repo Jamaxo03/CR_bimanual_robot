@@ -137,9 +137,9 @@ for step = 1:bimanualSystem.maxSteps
         [angO, linO] = CartesianError(wTog, leftArm.wTo);
 
         if flag_Stop && norm(linO) < posTol && norm(angO) < rotTol
-        actionManager.setCurrentAction("stop robot", bimanualSystem.time);
-        fprintf('stop: t = %.2f s\n', bimanualSystem.time);
-        flag_Stop = false;
+            actionManager.setCurrentAction("stop robot", bimanualSystem.time);
+            fprintf('stop: t = %.2f s\n', bimanualSystem.time);
+            flag_Stop = false;
         end
     end
 
