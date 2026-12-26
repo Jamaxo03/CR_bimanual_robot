@@ -11,7 +11,7 @@ addpath('./tpik');
 
 %% Configure the simulation
 dt = 0.005;
-endTime = 7;
+endTime = 15;
 realRobot = false;
 
 % Each PandaArm loads the common mechanical model from panda.mat. The two instances differ only through their fixed world-to-base transforms.
@@ -60,16 +60,16 @@ leftManipulabilityTask = TaskManipulability(leftArm, "left", "left manipulabilit
 rightManipulabilityTask = TaskManipulability(rightArm, "right", "right manipulability", minimumManipulability, manipulabilityActivationThreshold);
 leftToolTask = TaskTool(leftArm, "left", "left tool");
 rightToolTask = TaskTool(rightArm, "right", "right tool");
-leftObjectVelocityTask = TaskTool(leftArm, "left", "left object velocity");
+leftObjectVelocityTask = TaskObjectVelocity(leftArm, "left", "left object velocity");
 leftCoopTask = TaskObjectVelocity(leftArm, "left", "left cooperative velocity");
-rightObjectVelocityTask = TaskTool(rightArm, "right", "right object velocity");
+rightObjectVelocityTask = TaskObjectVelocity(rightArm, "right", "right object velocity");
 rightCoopTask = TaskObjectVelocity(rightArm, "right", "right cooperative velocity");
 %leftStopTask = TaskStop(leftArm, "left", "left stop");
 %rightStopTask = TaskStop(rightArm, "right", "right stop");
 %robotStopTask = TaskStop(leftArm, rightArm, "left", "right", "robot stop task");
 
-left_stop_Action  = {leftMinAltitude,leftStopTask};
-right_stop_Action = {rightMinAltitude,rightStopTask};
+%left_stop_Action  = {leftMinAltitude,leftStopTask};
+%right_stop_Action = {rightMinAltitude,rightStopTask};
 
 left_Safety = {leftJointLimit,leftMinAltitude,leftManipulabilityTask};
 right_Safety = {rightJointLimit,rightMinAltitude,rightManipulabilityTask};
@@ -89,23 +89,23 @@ right_ActionManager.setCurrentAction("go to", bimanualSystem.time);
 
 left_ActionManager.addAction("move to", [left_Safety,{leftObjectVelocityTask}]);
 left_TPIK2 = ArmActionManager(leftArm, "left");
-left_TPIK2.setUnifiedList([{leftCoopTask}, leftSafety], 2);
-left_TPIK2.addAction("move to coop", [{leftCoopTask}, leftSafety]);
+left_TPIK2.setUnifiedList([{leftCoopTask}, left_Safety], 2);
+left_TPIK2.addAction("move to coop", [{leftCoopTask}, left_Safety]);
 
 right_ActionManager.addAction("move to", [right_Safety,{rightObjectVelocityTask}]);
 right_TPIK2 = ArmActionManager(rightArm, "right");
-right_TPIK2.setUnifiedList([{rightCoopTask}, rightSafety], 2);
-right_TPIK2.addAction("move to coop", [{rightCoopTask}, rightSafety]);
+right_TPIK2.setUnifiedList([{rightCoopTask}, right_Safety], 2);
+right_TPIK2.addAction("move to coop", [{rightCoopTask}, right_Safety]);
 
-left_ActionManager.addAction("stop", left_stop_Action);
-right_ActionManager.addAction("stop", right_stop_Action);
+%left_ActionManager.addAction("stop", left_stop_Action);
+%right_ActionManager.addAction("stop", right_stop_Action);
 
 
 %% Initialize communication and logging
 robotUDP = UDPInterface(realRobot);
 logger = SimulationLogger(bimanualSystem, [leftTasks, {leftCoopTask}, rightTasks, {rightCoopTask}]);
-posTol = 0.005;  
-rotTol = 0.02;
+posTol = 0.01;  
+rotTol = 0.04;
 %flag_Stop= true; 
 phase  = 1;       % 1 presa, 2 trasporto, 3 stop
 
@@ -167,11 +167,12 @@ for step = 1:bimanualSystem.maxSteps
         [angR, linR] = CartesianError(rightArm.wTg, rightArm.wTt);
 
         if norm(linL) < posTol && norm(linR) < posTol && norm(angL) < rotTol && norm(angR) < rotTol
-            fprintf('presa: t = %.2f s\n', bimanualSystem.time);
+            tGrasp = bimanualSystem.time;
+            fprintf('presa: t = %.2f s\n', tGrasp);
 
-            leftObjTask.tTo   = leftArm.wTt  \ leftArm.wTo;
+            leftObjectVelocityTask.tTo   = leftArm.wTt  \ leftArm.wTo;
             rightObjTask.tTo  = rightArm.wTt \ rightArm.wTo;
-            leftCoopTask.tTo  = leftObjTask.tTo;
+            leftObjectVelocityTask.tTo  = leftObjTask.tTo;
             rightCoopTask.tTo = rightObjTask.tTo;
 
             left_ActionManager.setCurrentAction("move to", tGrasp);
@@ -182,10 +183,14 @@ for step = 1:bimanualSystem.maxSteps
         end
 
     elseif phase == 2
-        [angL, linL] = CartesianError(leftArm.wTog, leftArm.wTt);
-        [angR, linR] = CartesianError(rightArm.wTg, rightArm.wTt);
+        [angL, linL] = CartesianError(leftArm.wTog, leftArm.wTo);
+        [angR, linR] = CartesianError(rightArm.wTog, rightArm.wTo);
 
         if norm(linL) < posTol && norm(linR) < posTol && norm(angL) < rotTol && norm(angR) < rotTol
+            tGrasp = bimanualSystem.time;
+            fprintf('porcodio: t = %.2f s\n',tGrasp);
+            phase=3;
+        end
         
     end
 end

@@ -170,10 +170,10 @@ for step = 1:bimanualSystem.maxSteps
             tGrasp = bimanualSystem.time;
             fprintf('presa: t = %.2f s\n', tGrasp);
 
-            leftObjTask.tTo   = leftArm.wTt  \ leftArm.wTo;
-            rightObjTask.tTo  = rightArm.wTt \ rightArm.wTo;
-            leftCoopTask.tTo  = leftObjTask.tTo;
-            rightCoopTask.tTo = rightObjTask.tTo;
+            leftObjectVelocityTask.tTo   = leftArm.wTt  \ leftArm.wTo;
+            rightObjectVelocityTask.tTo  = rightArm.wTt \ rightArm.wTo;
+            leftCoopTask.tTo  = leftObjectVelocityTask.tTo;
+            rightCoopTask.tTo = rightObjectVelocityTask.tTo;
 
             left_ActionManager.setCurrentAction("move to", tGrasp);
             right_ActionManager.setCurrentAction("move to", tGrasp);
