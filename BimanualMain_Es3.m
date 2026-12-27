@@ -11,7 +11,7 @@ addpath('./tpik');
 
 %% Configure the simulation
 dt = 0.005;
-endTime = 15;
+endTime = 10;
 realRobot = false;
 
 % Each PandaArm loads the common mechanical model from panda.mat. The two instances differ only through their fixed world-to-base transforms.
@@ -41,7 +41,7 @@ leftArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_left, 
 rightArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_right, rightArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
 
 % The cooperative-motion object goal is stored now for tasks introduced in the following exercise phases.
-wTog = [RPYToRotationMatrix(0, 0, 0) [0.60; 0.40; 0.48]; 0 0 0 1];
+wTog = [RPYToRotationMatrix(0, 0, 0) [0.50; 0.0; 0.10]; 0 0 0 1];
 leftArm.setObjectGoal(wTog);
 rightArm.setObjectGoal(wTog);
 
@@ -49,7 +49,7 @@ rightArm.setObjectGoal(wTog);
 % PARAMETERS
 minimumManipulability = 0.02;
 manipulabilityActivationThreshold = 0.05;
-minAltitude = 0.15;
+minAltitude = 0.40;
 deltaAltitude = 0.03;
 
 leftJointLimit = TaskJointLimit(leftArm, "left", "left joint");
@@ -70,33 +70,31 @@ rightStopTask = TaskStop(leftArm,rightArm, "left","right", "right stop");
 left_Safety = {leftJointLimit,leftMinAltitude,leftManipulabilityTask};
 right_Safety = {rightJointLimit,rightMinAltitude,rightManipulabilityTask};
 
-leftTasks  = [left_Safety, {leftObjectVelocityTask, leftToolTask}, leftStopTask];
-rightTasks  = [right_Safety, {rightObjectVelocityTask, rightToolTask}, rightStopTask];
+leftTasks  = [left_Safety, {leftObjectVelocityTask, leftToolTask, leftStopTask}];
+rightTasks  = [right_Safety, {rightObjectVelocityTask, rightToolTask, rightStopTask} ];
 
 left_ActionManager = ArmActionManager(leftArm, "left");
-left_ActionManager.setUnifiedList(leftTasks, 2);
+left_ActionManager.setUnifiedList(leftTasks, 1);
 left_ActionManager.addAction("go to", [left_Safety,{leftToolTask}]);
 left_ActionManager.setCurrentAction("go to", bimanualSystem.time);
 
 right_ActionManager = ArmActionManager(rightArm, "right");
-right_ActionManager.setUnifiedList(rightTasks, 2);
+right_ActionManager.setUnifiedList(rightTasks, 1);
 right_ActionManager.addAction("go to", [right_Safety,{rightToolTask}]);
 right_ActionManager.setCurrentAction("go to", bimanualSystem.time);
 
 left_ActionManager.addAction("move to", [left_Safety,{leftObjectVelocityTask}]);
 left_TPIK2 = ArmActionManager(leftArm, "left");
-left_TPIK2.setUnifiedList([{leftCoopTask}, left_Safety], 2);
+left_TPIK2.setUnifiedList([{leftCoopTask}, left_Safety], 1);
 left_TPIK2.addAction("move to coop left", [{leftCoopTask}, left_Safety]);
-left_TPIK2.addAction("stop TPIK2 left", []);
 
 right_ActionManager.addAction("move to", [right_Safety,{rightObjectVelocityTask}]);
 right_TPIK2 = ArmActionManager(rightArm, "right");
-right_TPIK2.setUnifiedList([{rightCoopTask}, right_Safety], 2);
+right_TPIK2.setUnifiedList([{rightCoopTask}, right_Safety], 1);
 right_TPIK2.addAction("move to coop right", [{rightCoopTask}, right_Safety]);
-right_TPIK2.addAction("stop TPIK2 right", []);
 
-left_ActionManager.addAction("stop left", [leftMinAltitude,leftStopTask]);
-right_ActionManager.addAction("stop right", [rightMinAltitude,rightStopTask]);
+left_ActionManager.addAction("stop left", {leftMinAltitude,leftStopTask});
+right_ActionManager.addAction("stop right", {rightMinAltitude,rightStopTask});
 
 
 %% Initialize communication and logging
@@ -104,6 +102,8 @@ robotUDP = UDPInterface(realRobot);
 logger = SimulationLogger(bimanualSystem, [leftTasks, {leftCoopTask}, rightTasks, {rightCoopTask}]);
 posTol = 0.01;  
 rotTol = 0.04;
+tGrasp = NaN; 
+tStop = NaN;
 %flag_Stop= true; 
 phase  = 1;       % 1 presa, 2 trasporto, 3 stop
 
@@ -180,7 +180,8 @@ for step = 1:bimanualSystem.maxSteps
             left_ActionManager.setCurrentAction("move to", bimanualSystem.time);
             right_ActionManager.setCurrentAction("move to", bimanualSystem.time);
             left_TPIK2.setCurrentAction("move to coop left", bimanualSystem.time);
-            right_TPIK2.setCurrentAction("move to coop right", bimanualSystem.time.timep);
+            right_TPIK2.setCurrentAction("move to coop right", bimanualSystem.time);
+            tGrasp = bimanualSystem.time;
             phase = 2;
         end
 
@@ -192,18 +193,21 @@ for step = 1:bimanualSystem.maxSteps
             fprintf('reach goal: t = %.2f s\n',bimanualSystem.time);
             left_ActionManager.setCurrentAction("stop left", bimanualSystem.time);
             right_ActionManager.setCurrentAction("stop right", bimanualSystem.time);
-            left_TPIK2.setCurrentAction("stop TPIK2 left", bimanualSystem.time);
-            right_TPIK2.setCurrentAction("stop TPIK2 right", bimanualSystem.time.timep);
+            
+            leftCoopTask.A  = zeros(6);   
+            leftCoopTask.xdotbar  = zeros(6,1);
+            rightCoopTask.A = zeros(6);   
+            rightCoopTask.xdotbar = zeros(6,1);
+
+            tStop = bimanualSystem.time;
             phase=3;
         end
-
-    elseif phase ==3
-        fprintf('stop: t = %.2f s\n',bimanualSystem.time);
         
     end
 end
 
 %% Review results and release communication resources
 logger.plotAll();
+logger.plotActivations(1:7, 8:14, tGrasp, tStop);
 delete(robotUDP);
 end

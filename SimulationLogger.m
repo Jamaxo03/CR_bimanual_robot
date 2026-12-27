@@ -60,6 +60,38 @@ classdef SimulationLogger < handle
             end
         end
 
+        function plotActivations(obj, leftIdx, rightIdx, tGrasp, tStop)
+            % Attivazioni A = ap*Ai: a sinistra il braccio sinistro, a destra il destro.
+            figure('Name', 'Attivazioni', 'Position', [100 50 1100 850]);
+            nRows = max(numel(leftIdx), numel(rightIdx));
+            layout = tiledlayout(nRows, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+            columns = {leftIdx, rightIdx};
+
+            for c = 1:2
+                for r = 1:numel(columns{c})
+                    k = columns{c}(r);
+                    a = cell2mat(obj.activation_task(k,:));   % [m x N]
+
+                    nexttile((r-1)*2 + c);
+                    if max(max(a,[],1) - min(a,[],1)) < 1e-9
+                        plot(obj.t, a(1,:), 'LineWidth', 1.5);   % componenti uguali: basta una curva
+                    else
+                        plot(obj.t, a', 'LineWidth', 1.2);
+                        legend("q_" + (1:size(a,1)), 'Location', 'eastoutside');
+                    end
+                    ylim([-0.05 1.05]);
+                    xlim([0 obj.t(end)]);
+                    grid on;
+                    title(obj.taskSet{k}.taskName);
+
+                    if ~isnan(tGrasp), xline(tGrasp, '--k', 'presa', 'HandleVisibility', 'off'); end
+                    if ~isnan(tStop),  xline(tStop,  '--r', 'stop',  'HandleVisibility', 'off'); end
+                end
+            end
+            xlabel(layout, 't [s]');
+            ylabel(layout, 'attivazione');
+        end
+
         function plotAll(obj, taskIndices)
             %PLOTALL Plot both arm states and selected task reference rates.
             %
