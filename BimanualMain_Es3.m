@@ -64,18 +64,14 @@ leftObjectVelocityTask = TaskObjectVelocity(leftArm, "left", "left object veloci
 leftCoopTask = TaskObjectVelocity(leftArm, "left", "left cooperative velocity");
 rightObjectVelocityTask = TaskObjectVelocity(rightArm, "right", "right object velocity");
 rightCoopTask = TaskObjectVelocity(rightArm, "right", "right cooperative velocity");
-%leftStopTask = TaskStop(leftArm, "left", "left stop");
-%rightStopTask = TaskStop(rightArm, "right", "right stop");
-%robotStopTask = TaskStop(leftArm, rightArm, "left", "right", "robot stop task");
-
-%left_stop_Action  = {leftMinAltitude,leftStopTask};
-%right_stop_Action = {rightMinAltitude,rightStopTask};
+leftStopTask = TaskStop(leftArm,rightArm, "left","right", "left stop");
+rightStopTask = TaskStop(leftArm,rightArm, "left","right", "right stop");
 
 left_Safety = {leftJointLimit,leftMinAltitude,leftManipulabilityTask};
 right_Safety = {rightJointLimit,rightMinAltitude,rightManipulabilityTask};
 
-leftTasks  = [left_Safety, {leftObjectVelocityTask, leftToolTask}];
-rightTasks  = [right_Safety, {rightObjectVelocityTask, rightToolTask}];
+leftTasks  = [left_Safety, {leftObjectVelocityTask, leftToolTask}, leftStopTask];
+rightTasks  = [right_Safety, {rightObjectVelocityTask, rightToolTask}, rightStopTask];
 
 left_ActionManager = ArmActionManager(leftArm, "left");
 left_ActionManager.setUnifiedList(leftTasks, 2);
@@ -90,15 +86,17 @@ right_ActionManager.setCurrentAction("go to", bimanualSystem.time);
 left_ActionManager.addAction("move to", [left_Safety,{leftObjectVelocityTask}]);
 left_TPIK2 = ArmActionManager(leftArm, "left");
 left_TPIK2.setUnifiedList([{leftCoopTask}, left_Safety], 2);
-left_TPIK2.addAction("move to coop", [{leftCoopTask}, left_Safety]);
+left_TPIK2.addAction("move to coop left", [{leftCoopTask}, left_Safety]);
+left_TPIK2.addAction("stop TPIK2 left", []);
 
 right_ActionManager.addAction("move to", [right_Safety,{rightObjectVelocityTask}]);
 right_TPIK2 = ArmActionManager(rightArm, "right");
 right_TPIK2.setUnifiedList([{rightCoopTask}, right_Safety], 2);
-right_TPIK2.addAction("move to coop", [{rightCoopTask}, right_Safety]);
+right_TPIK2.addAction("move to coop right", [{rightCoopTask}, right_Safety]);
+right_TPIK2.addAction("stop TPIK2 right", []);
 
-%left_ActionManager.addAction("stop", left_stop_Action);
-%right_ActionManager.addAction("stop", right_stop_Action);
+left_ActionManager.addAction("stop left", [leftMinAltitude,leftStopTask]);
+right_ActionManager.addAction("stop right", [rightMinAltitude,rightStopTask]);
 
 
 %% Initialize communication and logging
@@ -149,6 +147,11 @@ for step = 1:bimanualSystem.maxSteps
             [leftCoopTask.velocityRef, rightCoopTask.velocityRef] = CoordinationPolicy(xDes, xL, xR, HL, HR);
             q_dot_left  = left_TPIK2.computeICAT(t);
             q_dot_right = right_TPIK2.computeICAT(t);
+
+        case 3
+            q_dot_left  = left_ActionManager.computeICAT(bimanualSystem.time);
+            q_dot_right = right_ActionManager.computeICAT(bimanualSystem.time);
+
     end
 
     bimanualSystem.step([q_dot_left; q_dot_right]);
@@ -167,18 +170,17 @@ for step = 1:bimanualSystem.maxSteps
         [angR, linR] = CartesianError(rightArm.wTg, rightArm.wTt);
 
         if norm(linL) < posTol && norm(linR) < posTol && norm(angL) < rotTol && norm(angR) < rotTol
-            tGrasp = bimanualSystem.time;
-            fprintf('presa: t = %.2f s\n', tGrasp);
+            fprintf('presa: t = %.2f s\n', bimanualSystem.time);
 
             leftObjectVelocityTask.tTo   = leftArm.wTt  \ leftArm.wTo;
             rightObjectVelocityTask.tTo  = rightArm.wTt \ rightArm.wTo;
             leftCoopTask.tTo  = leftObjectVelocityTask.tTo;
             rightCoopTask.tTo = rightObjectVelocityTask.tTo;
 
-            left_ActionManager.setCurrentAction("move to", tGrasp);
-            right_ActionManager.setCurrentAction("move to", tGrasp);
-            left_TPIK2.setCurrentAction("move to coop", tGrasp);
-            right_TPIK2.setCurrentAction("move to coop", tGrasp);
+            left_ActionManager.setCurrentAction("move to", bimanualSystem.time);
+            right_ActionManager.setCurrentAction("move to", bimanualSystem.time);
+            left_TPIK2.setCurrentAction("move to coop left", bimanualSystem.time);
+            right_TPIK2.setCurrentAction("move to coop right", bimanualSystem.time.timep);
             phase = 2;
         end
 
@@ -187,10 +189,16 @@ for step = 1:bimanualSystem.maxSteps
         [angR, linR] = CartesianError(rightArm.wTog, rightArm.wTo);
 
         if norm(linL) < posTol && norm(linR) < posTol && norm(angL) < rotTol && norm(angR) < rotTol
-            tGrasp = bimanualSystem.time;
-            fprintf('porcodio: t = %.2f s\n',tGrasp);
+            fprintf('reach goal: t = %.2f s\n',bimanualSystem.time);
+            left_ActionManager.setCurrentAction("stop left", bimanualSystem.time);
+            right_ActionManager.setCurrentAction("stop right", bimanualSystem.time);
+            left_TPIK2.setCurrentAction("stop TPIK2 left", bimanualSystem.time);
+            right_TPIK2.setCurrentAction("stop TPIK2 right", bimanualSystem.time.timep);
             phase=3;
         end
+
+    elseif phase ==3
+        fprintf('stop: t = %.2f s\n',bimanualSystem.time);
         
     end
 end

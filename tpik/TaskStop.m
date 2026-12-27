@@ -35,6 +35,7 @@ classdef TaskStop < Task
             obj.armIDleft = armIDleft;
             obj.armIDright= armIDright;
             obj.taskName = string(taskName);
+            obj.isBinary = true;
         end
 
         function updateReference(obj)
