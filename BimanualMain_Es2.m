@@ -11,8 +11,20 @@ addpath('./tpik');
 
 %% Configure the simulation
 dt = 0.005;
-endTime = 15;
 realRobot = false;
+
+endTime = 10;
+minAltitude = 0.15;
+objectPosition = [0.5; 0; 0.59];
+objectOrientation = RPYToRotationMatrix(0, 90*pi/180 , 0);
+wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
+
+% endTime = 10;
+% minAltitude = 0.15;
+% objectPosition = [0.5; 0; 0.59];
+% objectOrientation = RPYToRotationMatrix(0, 0, 0);
+% wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
+
 
 % Each PandaArm loads the common mechanical model from panda.mat. The two instances differ only through their fixed world-to-base transforms.
 wTbLeft = eye(4);
@@ -28,20 +40,18 @@ rightArm = PandaArm(wTbRight, eTt);
 bimanualSystem = BimanualSim(dt, leftArm, rightArm, endTime);
 
 %% Define the object and individual tool goals
-objectPosition = [0.5; 0; 0.59];
-objectOrientation = RPYToRotationMatrix(0, 0, 0);
+
 
 % TODO: derive distinct left and right tool goals from the object pose and the desired grasp transforms.
 lenght_object = 0.12;
 
-toolGoalObjectPosition_left = objectPosition - [lenght_object/2; 0; 0];
-toolGoalObjectPosition_right = objectPosition + [lenght_object/2; 0; 0];
+toolGoalObjectPosition_left = objectOrientation * (objectPosition - [lenght_object/2; 0; 0]);
+toolGoalObjectPosition_right = objectOrientation * (objectPosition + [lenght_object/2; 0; 0]);
 
 leftArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_left, leftArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
 rightArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_right, rightArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
 
 % The cooperative-motion object goal is stored now for tasks introduced in the following exercise phases.
-wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.7]; 0 0 0 1];
 leftArm.setObjectGoal(wTog);
 rightArm.setObjectGoal(wTog);
 
@@ -49,7 +59,6 @@ rightArm.setObjectGoal(wTog);
 % PARAMETERS
 minimumManipulability = 0.02;
 manipulabilityActivationThreshold = 0.05;
-minAltitude = 0.15;
 deltaAltitude = 0.03;
 
 leftJointLimit = TaskJointLimit(leftArm, "left", "left joint");
@@ -62,30 +71,29 @@ leftToolTask = TaskTool(leftArm, "left", "left tool");
 rightToolTask = TaskTool(rightArm, "right", "right tool");
 robotStopTask = TaskStop(leftArm, rightArm, "left", "right", "robot stop task");
 
-goToObjectTasks = {leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask};
+moveToTasks = {leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask};
 
 bimanualRigidConstraint = TaskBimanualRigidConstraint(leftArm, rightArm, "left", "right", "bimanual rigid constraint task");
 
-moveObjectToTasks = {bimanualRigidConstraint, leftJointLimit, rightJointLimit,leftMinAltitude, rightMinAltitude,leftManipulabilityTask, rightManipulabilityTask,leftToolTask, rightToolTask};
+moveObjectTasks = {bimanualRigidConstraint, leftJointLimit, rightJointLimit,leftMinAltitude, rightMinAltitude,leftManipulabilityTask, rightManipulabilityTask,leftToolTask, rightToolTask};
 
 stopTasks = {leftMinAltitude, rightMinAltitude, robotStopTask};
 
-unifiedList = {bimanualRigidConstraint, leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, leftToolTask, rightToolTask, robotStopTask};
+unifiedList = {bimanualRigidConstraint, leftJointLimit, rightJointLimit, leftMinAltitude, rightMinAltitude, leftManipulabilityTask, rightManipulabilityTask, robotStopTask, leftToolTask, rightToolTask};
 
 actionManager = ActionManager(bimanualSystem);
 actionManager.setUnifiedList(unifiedList, 2);
-actionManager.addAction("go to object", goToObjectTasks);
-actionManager.addAction("move to goal", moveObjectToTasks);
+actionManager.addAction("move to", moveToTasks);
+actionManager.addAction("move object", moveObjectTasks);
 actionManager.addAction("stop robot", stopTasks);
-actionManager.setCurrentAction("go to object", bimanualSystem.time);
+actionManager.setCurrentAction("move to", bimanualSystem.time);
 
 %% Initialize communication and logging
 robotUDP = UDPInterface(realRobot);
 logger = SimulationLogger(bimanualSystem, unifiedList);
 posTol = 0.005;  
 rotTol = 0.02;
-flag_toGoal= true; 
-flag_Stop= true; 
+phase = 1;
 %% Run the closed-loop kinematic simulation
 tic
 for step = 1:bimanualSystem.maxSteps
@@ -112,7 +120,7 @@ for step = 1:bimanualSystem.maxSteps
     end
     SlowdownToRealtime(dt);
 
-    if flag_toGoal
+    if phase == 1
         
         [angL, linL] = CartesianError(leftArm.wTg, leftArm.wTt);
         [angR, linR] = CartesianError(rightArm.wTg, rightArm.wTt);
@@ -126,20 +134,23 @@ for step = 1:bimanualSystem.maxSteps
             leftArm.setGoal(objectPosition, objectOrientation, left_wTtg(1:3,4), left_wTtg(1:3,1:3));
             rightArm.setGoal(objectPosition, objectOrientation, right_wTtg(1:3,4), right_wTtg(1:3,1:3));
 
-            actionManager.setCurrentAction("move to goal", bimanualSystem.time);
+            actionManager.setCurrentAction("move object", bimanualSystem.time);
             fprintf('presa: t = %.2f s\n', bimanualSystem.time);
-            flag_toGoal = false;
+            tGrasp = bimanualSystem.time;
+            phase = 2;
         end
-    else
+
+    elseif phase == 2
         
         leftArm.wTo  = leftArm.wTt  * left_tTo;
         rightArm.wTo = rightArm.wTt * right_tTo;
         [angO, linO] = CartesianError(wTog, leftArm.wTo);
 
-        if flag_Stop && norm(linO) < posTol && norm(angO) < rotTol
+        if norm(linO) < posTol && norm(angO) < rotTol
             actionManager.setCurrentAction("stop robot", bimanualSystem.time);
             fprintf('stop: t = %.2f s\n', bimanualSystem.time);
-            flag_Stop = false;
+            tStop = bimanualSystem.time;
+            phase = 3;
         end
     end
 
@@ -150,7 +161,8 @@ A = leftArm.wTo;
 fprintf('x = %.2f s\n', A(1,4));
 fprintf('y = %.2f s\n', A(2,4));
 fprintf('z = %.2f s\n', A(3,4));
-fprintf('stop = %s \n', string(flag_Stop));
+fprintf('stop = %s \n', string(phase));
 logger.plotAll();
+logger.plotActivations([1 2 4 6 8 9], [1 3 5 7 8 10], tGrasp, 9.5);
 delete(robotUDP);
 end
