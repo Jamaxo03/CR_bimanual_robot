@@ -13,17 +13,17 @@ addpath('./tpik');
 dt = 0.005;
 realRobot = false;
 
+% endTime = 10;
+% minAltitude = 0.30;
+% objectPosition = [0.5; 0; 0.59];
+% objectOrientation = RPYToRotationMatrix(0, 0 , 0);
+% wTog = [RPYToRotationMatrix(0, 90 * pi/180, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
+
 endTime = 10;
 minAltitude = 0.15;
 objectPosition = [0.5; 0; 0.59];
-objectOrientation = RPYToRotationMatrix(0, 90*pi/180 , 0);
+objectOrientation = RPYToRotationMatrix(0, 0, 0);
 wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
-
-% endTime = 10;
-% minAltitude = 0.15;
-% objectPosition = [0.5; 0; 0.59];
-% objectOrientation = RPYToRotationMatrix(0, 0, 0);
-% wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
 
 
 % Each PandaArm loads the common mechanical model from panda.mat. The two instances differ only through their fixed world-to-base transforms.
@@ -45,11 +45,11 @@ bimanualSystem = BimanualSim(dt, leftArm, rightArm, endTime);
 % TODO: derive distinct left and right tool goals from the object pose and the desired grasp transforms.
 lenght_object = 0.12;
 
-toolGoalObjectPosition_left = objectOrientation * (objectPosition - [lenght_object/2; 0; 0]);
-toolGoalObjectPosition_right = objectOrientation * (objectPosition + [lenght_object/2; 0; 0]);
+toolGoalObjectPosition_left = objectPosition - objectOrientation * [lenght_object/2; 0; 0];
+toolGoalObjectPosition_right = objectPosition + objectOrientation * [lenght_object/2; 0; 0];
 
-leftArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_left, leftArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
-rightArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_right, rightArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
+leftArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_left, objectOrientation * leftArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
+rightArm.setGoal(objectPosition, objectOrientation, toolGoalObjectPosition_right, objectOrientation * rightArm.wTt(1:3,1:3) * RPYToRotationMatrix(0, 30*pi/180, 0));
 
 % The cooperative-motion object goal is stored now for tasks introduced in the following exercise phases.
 leftArm.setObjectGoal(wTog);
@@ -94,6 +94,15 @@ logger = SimulationLogger(bimanualSystem, unifiedList);
 posTol = 0.005;  
 rotTol = 0.02;
 phase = 1;
+tGrasp = NaN;
+tStop  = NaN;
+N = bimanualSystem.maxSteps;
+sig.t    = zeros(1,N);
+sig.vDes = NaN(6,N);
+sig.vL   = NaN(6,N);
+sig.vR   = NaN(6,N);
+sig.wTeL = zeros(4,4,N);
+sig.wTeR = zeros(4,4,N);
 %% Run the closed-loop kinematic simulation
 tic
 for step = 1:bimanualSystem.maxSteps
@@ -108,12 +117,28 @@ for step = 1:bimanualSystem.maxSteps
     % Update the active tasks and solve their strict-priority hierarchy.
     q_dot = actionManager.computeICAT(bimanualSystem.time);
 
+    if phase >= 2
+        sig.vL(:,step) =  bimanualRigidConstraint.J(:,1:7)  * q_dot(1:7);
+        sig.vR(:,step) = -bimanualRigidConstraint.J(:,8:14) * q_dot(8:14);
+        if phase == 2
+            w_r_to = leftArm.wTt(1:3,1:3) * left_tTo(1:3,4);
+            S_to = [eye(3) zeros(3); -skew(w_r_to) eye(3)];
+            sig.vDes(:,step) = S_to * leftToolTask.xdotbar;
+        else
+            sig.vDes(:,step) = zeros(6,1);   % after the stop
+        end
+    end
+
     % Integrate both arms and refresh their transforms and Jacobians.
     bimanualSystem.step(q_dot);
 
     % Send either velocity commands to the physical robots or joint positions to PyBullet, then store the completed sample.
     robotUDP.send(bimanualSystem.time, bimanualSystem);
     logger.update(bimanualSystem.time, bimanualSystem.loopCounter);
+
+    sig.t(step) = bimanualSystem.time;
+    sig.wTeL(:,:,step) = leftArm.wTe;
+    sig.wTeR(:,:,step) = rightArm.wTe;
 
     if mod(step, round(1/dt)) == 0
         fprintf('t = %.2f s\n', bimanualSystem.time);
@@ -163,6 +188,7 @@ fprintf('y = %.2f s\n', A(2,4));
 fprintf('z = %.2f s\n', A(3,4));
 fprintf('stop = %s \n', string(phase));
 logger.plotAll();
-logger.plotActivations([1 2 4 6 8 9], [1 3 5 7 8 10], tGrasp, 9.5);
+logger.plotActivations([1 2 4 6 8 9], [1 3 5 7 8 10], tGrasp, tStop);
+PlotRigidGrasp(sig, tGrasp, tStop);
 delete(robotUDP);
 end
