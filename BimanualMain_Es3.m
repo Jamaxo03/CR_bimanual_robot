@@ -76,6 +76,11 @@ rightCoopTask = TaskObjectVelocity(rightArm, "right", "right cooperative velocit
 leftStopTask = TaskStop(leftArm,rightArm, "left","right", "left stop");
 rightStopTask = TaskStop(leftArm,rightArm, "left","right", "right stop");
 
+for task = {leftObjectVelocityTask, rightObjectVelocityTask, leftCoopTask, rightCoopTask}
+    task{1}.lambda = 1e-8;
+    task{1}.threshold = 1e-4;
+end
+
 left_Safety = {leftJointLimit,leftMinAltitude,leftManipulabilityTask};
 right_Safety = {rightJointLimit,rightMinAltitude,rightManipulabilityTask};
 
