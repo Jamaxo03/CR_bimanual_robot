@@ -36,7 +36,7 @@ function PlotRigidGrasp(sig, tGrasp, tStop)
                     % Same scale in the three difference plots, so they can be compared
                     m = max(abs([diffL(rows{c},:) diffR(rows{c},:)]), [], 'all');
                     ylim(1.1*max(m, 0.01)*[-1 1]);
-                    title(sprintf('%s (max %.1e)', names(r), max(abs(data{r}(rows{c},:)), [], 'all')));
+                    title(names(r));
                 end
                 drawEvents(tGrasp, tStop);
             end
@@ -73,14 +73,14 @@ function PlotRigidGrasp(sig, tGrasp, tStop)
     nexttile;
     plot(sig.t, d, 'LineWidth', 1.3); grid on; xlim([0 sig.t(end)]);
     ylabel('[m]');
-    title(titleWithVariation('Distance between the end-effectors', d(held)*1e3, 'mm'));
+    title('Distance between the end-effectors');
     drawEvents(tGrasp, tStop);
     
     nexttile;
     plot(sig.t, rho', 'LineWidth', 1.3); grid on; xlim([0 sig.t(end)]);
     ylabel('[rad]');
     legend(["\rho_x","\rho_y","\rho_z"], 'Location', 'eastoutside', 'AutoUpdate', 'off');
-    title(titleWithVariation('Rotation vector between the end-effectors', rho(:,held), 'rad'));
+    title('Rotation vector between the end-effectors');
     drawEvents(tGrasp, tStop);
     xlabel(layout, 't [s]');
 end

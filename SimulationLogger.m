@@ -84,12 +84,12 @@ classdef SimulationLogger < handle
                     grid on;
                     title(obj.taskSet{k}.taskName);
 
-                    if ~isnan(tGrasp), xline(tGrasp, '--k', 'presa', 'HandleVisibility', 'off'); end
+                    if ~isnan(tGrasp), xline(tGrasp, '--k', 'grasp', 'HandleVisibility', 'off'); end
                     if ~isnan(tStop),  xline(tStop,  '--r', 'stop',  'HandleVisibility', 'off'); end
                 end
             end
             xlabel(layout, 't [s]');
-            ylabel(layout, 'attivazione');
+            ylabel(layout, 'activation');
         end
 
         function plotAll(obj, taskIndices)
