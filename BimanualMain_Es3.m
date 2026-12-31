@@ -13,13 +13,14 @@ addpath('./tpik');
 dt = 0.005;
 realRobot = false;
 
+% stress
 minAltitude = 0.15;
-endTime = 10;
+endTime = 13;
 objectPosition = [0.5; 0; 0.59];
 objectOrientation = RPYToRotationMatrix(0, 0, 0);
-wTog = [RPYToRotationMatrix(0, 0, 0) [0.75; 0.40; 0.48]; 0 0 0 1];
+wTog = [RPYToRotationMatrix(0, 0, -90*pi/180) [0.45; 0.20; 0.30]; 0 0 0 1];
 
-% THE ORIGINAL PARAMETERS
+% normal
 % minAltitude = 0.15;
 % endTime = 10;
 % objectPosition = [0.5; 0; 0.59];
@@ -114,11 +115,10 @@ right_ActionManager.addAction("stop right", {rightMinAltitude,rightStopTask});
 %% Initialize communication and logging
 robotUDP = UDPInterface(realRobot);
 logger = SimulationLogger(bimanualSystem, [leftTasks, {leftCoopTask}, rightTasks, {rightCoopTask}]);
-posTol = 0.01;  
-rotTol = 0.04;
+posTol = 0.005;  
+rotTol = 0.02;
 tGrasp = NaN; 
-tStop = NaN;
-%flag_Stop= true; 
+tStop = NaN; 
 phase  = 1;       % 1 presa, 2 trasporto, 3 stop
 N = bimanualSystem.maxSteps;
 sig = struct('t', zeros(1,N), 'wTeL', zeros(4,4,N), 'wTeR', zeros(4,4,N));

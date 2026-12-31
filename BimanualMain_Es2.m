@@ -14,18 +14,18 @@ dt = 0.005;
 realRobot = false;
 
 % normal
-% endTime = 10;
-% minAltitude = 0.15;
-% objectPosition = [0.5; 0; 0.59];
-% objectOrientation = RPYToRotationMatrix(0, 0 , 0);
-% wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
-
-% stress
-endTime = 15;
+endTime = 10;
 minAltitude = 0.15;
 objectPosition = [0.5; 0; 0.59];
-objectOrientation = RPYToRotationMatrix(0, 0, 0);
-wTog = [RPYToRotationMatrix(-105*pi/180, 0, 0) [0.65; -0.3; 0.35]; 0 0 0 1];
+objectOrientation = RPYToRotationMatrix(0, 0 , 0);
+wTog = [RPYToRotationMatrix(0, 0, 0) [0.65; -0.35; 0.28]; 0 0 0 1];
+
+% stress
+% endTime = 15;
+% minAltitude = 0.15;
+% objectPosition = [0.5; 0; 0.59];
+% objectOrientation = RPYToRotationMatrix(0, 0, 0);
+% wTog = [RPYToRotationMatrix(-105*pi/180, 0, 0) [0.65; -0.3; 0.35]; 0 0 0 1];
 
 
 % Each PandaArm loads the common mechanical model from panda.mat. The two instances differ only through their fixed world-to-base transforms.
